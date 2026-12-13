@@ -1,0 +1,589 @@
+# Zendure Regie - extra tabblad voor het Gielz Zendure-dashboard (Global EN-integratie)
+# Gebruikt de entiteiten uit packages/zendure_energie_regie.yaml.
+#
+# Toevoegen of vervangen:
+#   Zendure-dashboard -> potlood (bewerken) -> drie puntjes -> Raw-configuratie-editor.
+#   Staat het tabblad er al: verwijder eerst het oude blok (vanaf "  - type: sections" met
+#   "path: zendure-control" tot het volgende tabblad).
+#   Plak alles vanaf de regel "  - type: sections" hieronder onder "views:",
+#   tussen het tabblad Settings (path: configuratie) en Releasenotes.
+#   De eerste regel begint met 2 spaties, net als de andere tabbladen. Opslaan.
+  - type: sections
+    max_columns: 4
+    title: Zendure Regie
+    path: zendure-control
+    icon: mdi:robot-outline
+    sections:
+    - type: grid
+      cards:
+      - type: heading
+        icon: ''
+        heading: Regie
+        heading_style: title
+        badges:
+        - type: entity
+          show_state: true
+          show_icon: true
+          entity: sensor.zendure_desired_mode
+          icon: mdi:directions-fork
+          color: '#01a180'
+          tap_action:
+            action: more-info
+        - type: entity
+          show_state: true
+          show_icon: false
+          entity: input_boolean.zendure_control_active
+          icon: mdi:robot-outline
+          color: '#01a180'
+          tap_action:
+            action: more-info
+        - type: button
+          icon: mdi:restore
+          text: Standaardwaarden
+          color: '#01a180'
+          tap_action:
+            action: perform-action
+            perform_action: script.zendure_control_default_settings
+            target: {}
+            data: {}
+            confirmation:
+              title: Standaardwaarden terugzetten?
+              text: Alle waarden op dit tabblad gaan terug naar de geadviseerde startwaarden. EV Laadvermogen Sensor, Regie Actief, Netladen Toegestaan en Basismodus blijven zoals ze zijn.
+              confirm_text: Terugzetten
+              dismiss_text: Annuleren
+      - type: markdown
+        text_only: true
+        visibility:
+        - condition: state
+          entity: input_boolean.dashboard_setting_show_help
+          state: 'on'
+        content: <ha-alert alert-type="info">Helptekst</ha-alert>**Regie Actief⚙️** is de hoofdschakelaar. Staat die uit, dan rekenen alle sensoren door, maar de Zendure-modus wordt niet veranderd. **Basismodus⚙️** wordt gebruikt als er niets bijzonders speelt; dit kan ook een Dynamic Smart Matching-modus zijn. De regie schakelt alleen tussen de opties van Basismodus⚙️, **Smart Charge Only** en **Quick Charge**. Een modus die je zelf kiest buiten die lijst (Standby, Manual, Quick Discharge, Dynamic Trading) blijft ongemoeid.
+      - type: markdown
+        content: "{% set g = states('sensor.zendure_desired_mode') %}\n{% set h = states('input_select.zendure_operation_mode') %}\n**Gewenste modus:** {{ g }}  \n**Huidige modus:** {{ h }}{% if is_state('input_boolean.zendure_control_active', 'off') %} (regie uit){% elif h not in ['Smart Matching', 'Smart Charge Only', 'Smart Discharge Only', 'Quick Charge', 'Dynamic Smart Matching', 'Dynamic Smart Matching (Expensive)', 'Dynamic Trading + Smart Matching'] %} (handmatige modus, regie wacht){% endif %}\n\n{% if is_state('input_boolean.zendure_grid_charging_allowed', 'on') and is_state('binary_sensor.zendure_grid_charging_now', 'on') %}Goedkoopste uur: {{ states('sensor.zendure_grid_charging_needed') | string | replace('.', ',') }} kWh van het net tot {{ states('input_number.zendure_grid_charging_target_soc') | int(0) | string | replace('.', ',') }}%.{% elif is_state('binary_sensor.zendure_ev_charging', 'on') and is_state('binary_sensor.zendure_battery_may_support_ev', 'off') and not has_value('sensor.zendure_ev_power') %}Auto laadt en de zon vult de accu vandaag niet meer aan. Zonder EV-meter ontlaadt de accu niet.{% elif is_state('binary_sensor.zendure_ev_charging', 'on') and is_state('binary_sensor.zendure_battery_may_support_ev', 'on') %}Auto laadt en de zon vult de accu weer aan: de accu mag de auto ondersteunen.{% elif is_state('binary_sensor.zendure_ev_charging', 'on') %}Auto laadt ({{ states('sensor.zendure_ev_power') }} W volgens de laadpaalmeter): de accu voedt alleen het huis. P1 Voor Zendure: {{ states('sensor.zendure_p1_corrected') }} W.{% elif states('input_select.zendure_base_mode').startswith('Dynamic') and is_state('binary_sensor.zendure_arbitrage_profitable', 'off') %}Netladen loont vandaag niet: Gielz ziet een spread van {{ state_attr('sensor.zendure_profitable_spread', 'gielz_spread') | string | replace('.', ',') }}%, rendabel vanaf {{ states('sensor.zendure_profitable_spread') | string | replace('.', ',') }}%. Geen netladen{% if is_state('input_select.zendure_base_mode', 'Dynamic Smart Matching (Expensive)') %}; de accu ontlaadt alleen in de dure uren van Gielz{{ ' (nu: duur)' if g == 'Smart Matching' else ' (nu: niet duur, Smart Charge Only)' }}{% endif %}.{% else %}Basismodus.{% endif %}"
+      - type: entities
+        entities:
+        - entity: input_boolean.zendure_control_active
+          name: Regie Actief
+        - entity: input_select.zendure_base_mode
+          name: Basismodus
+      - type: heading
+        icon: ''
+        heading: Configuratie (Netladen)
+        heading_style: title
+        badges:
+        - type: entity
+          show_state: true
+          show_icon: true
+          entity: sensor.zendure_grid_charging_needed
+          icon: mdi:battery-charging-medium
+          color: '#01a180'
+          tap_action:
+            action: more-info
+        - type: entity
+          show_state: true
+          show_icon: false
+          entity: binary_sensor.zendure_grid_charging_now
+          icon: mdi:cash-clock
+          color: '#01a180'
+          tap_action:
+            action: more-info
+      - type: markdown
+        text_only: true
+        visibility:
+        - condition: state
+          entity: input_boolean.dashboard_setting_show_help
+          state: 'on'
+        content: '<ha-alert alert-type="info">Helptekst</ha-alert>Als er te weinig zon wordt verwacht, wordt de accu in de goedkoopste uren vóór **Klaar Om⚙️** van het net geladen tot **Doel Laadniveau⚙️**. Hij laadt nooit boven **Max. Prijs⚙️** (EPEX, excl. btw), en alleen in uren waarvan de all-in prijs onder **Laadgrens** ligt: accurendement × de gemiddelde all-in prijs van de uren na Klaar Om⚙️ die de lading vervangt, min **Slijtagekosten⚙️**. **Nodig Van Net** trekt er al af wat de zon naar verwachting aanvult.'
+      - type: entities
+        entities:
+        - entity: input_boolean.zendure_grid_charging_allowed
+          name: Netladen Toegestaan
+        - entity: input_number.zendure_grid_charging_target_soc
+          name: Doel Laadniveau
+        - entity: input_number.zendure_grid_charging_max_price
+          name: Max. Prijs
+        - entity: input_datetime.zendure_grid_charging_ready_at
+          name: Klaar Om
+        - type: divider
+        - entity: sensor.zendure_solar_refill_next_day
+          name: Zon Vult Aan (Komende Dag)
+        - entity: sensor.zendure_grid_charging_needed
+          name: Nodig Van Net
+        - entity: sensor.zendure_grid_charging_limit
+          name: Laadgrens (All-in)
+        - entity: binary_sensor.zendure_grid_charging_now
+          name: Nu Laden
+      - type: heading
+        icon: ''
+        heading: Configuratie (Rendement)
+        heading_style: title
+        badges:
+        - type: entity
+          show_state: true
+          show_icon: true
+          entity: sensor.zendure_battery_efficiency
+          icon: mdi:battery-sync-outline
+          color: '#01a180'
+          tap_action:
+            action: more-info
+        - type: entity
+          show_state: true
+          show_icon: false
+          entity: binary_sensor.zendure_arbitrage_profitable
+          icon: mdi:scale-balance
+          color: '#01a180'
+          tap_action:
+            action: more-info
+      - type: markdown
+        text_only: true
+        visibility:
+        - condition: state
+          entity: input_boolean.dashboard_setting_show_help
+          state: 'on'
+        content: <ha-alert alert-type="info">Helptekst</ha-alert>Een kWh die van het net is geladen, komt terug als minder dan een kWh (**Accu Rendement**, uit Gielz *RTE total*). Over elke gekochte kWh betaal je energiebelasting, inkoopkosten en btw, dus de prijs moet flink boven de laadprijs stijgen voordat laden loont. **Rendabele Spread** is de spread die Gielz vandaag moet zien; daaronder laadt de accu niet van het net. Bij **(Expensive)** ontlaadt hij dan nog steeds alleen in de dure uren van Gielz (Smart Matching) en laadt hij in de andere uren alleen met zon (Smart Charge Only); de andere Dynamic-modi worden Smart Matching. **Slijtagekosten⚙️** telt accuslijtage op per geladen kWh (0 = negeren). **Rendement Standaard⚙️** wordt gebruikt zolang Gielz nog geen rendement heeft.
+      - type: markdown
+        content: |-
+          {% set sp = 'sensor.zendure_profitable_spread' %}{% if has_value(sp) %}| Vandaag (Gielz, Nordpool) | |
+          |:--|--:|
+          | Goedkope uren, gemiddeld | € {{ '%.4f' | format(state_attr(sp, 'cheap_average') | float(0)) | replace('.', ',') }} |
+          | Rendabel vanaf (gemiddeld duur) | € {{ '%.4f' | format(state_attr(sp, 'profitable_from') | float(0)) | replace('.', ',') }} |
+          | Spread Gielz / nodig | {{ state_attr(sp, 'gielz_spread') | string | replace('.', ',') }}% / {{ states(sp) | string | replace('.', ',') }}% |
+          | Resultaat per geladen kWh (incl. btw) | € {{ '%.3f' | format(state_attr(sp, 'result_per_kwh') | float(0)) | replace('.', ',') }} |
+          {% else %}Vandaag geen Gielz-prijsperiodes (Dynamic Nordpool Sensor⚙️ leeg of geen prijzen).{% endif %}
+      - type: entities
+        entities:
+        - entity: input_number.zendure_efficiency_fallback
+          name: Rendement Standaard
+        - entity: input_number.zendure_wear_cost
+          name: Slijtagekosten
+        - type: divider
+        - entity: sensor.zendure_battery_efficiency
+          name: Accu Rendement
+        - entity: sensor.zendure_profitable_spread
+          name: Rendabele Spread
+        - entity: binary_sensor.zendure_arbitrage_profitable
+          name: Netladen Rendabel Vandaag
+    - type: grid
+      cards:
+      - type: heading
+        icon: ''
+        heading: Configuratie (Laadpaal)
+        heading_style: title
+        badges:
+        - type: entity
+          show_state: true
+          show_icon: false
+          entity: binary_sensor.zendure_ev_charging
+          icon: mdi:ev-plug-type2
+          color: '#01a180'
+          tap_action:
+            action: more-info
+        - type: entity
+          show_state: true
+          show_icon: false
+          entity: binary_sensor.zendure_battery_may_support_ev
+          icon: mdi:battery-charging-wireless-outline
+          color: '#01a180'
+          tap_action:
+            action: more-info
+      - type: markdown
+        text_only: true
+        visibility:
+        - condition: state
+          entity: input_boolean.dashboard_setting_show_help
+          state: 'on'
+        content: '<ha-alert alert-type="info">Helptekst</ha-alert>Terwijl de auto laadt, ondersteunt de accu hem alleen als de verwachte zon de accu vóór zonsondergang weer vult, plus **EV Marge⚙️**, en de accu boven **EV Min. Laadniveau⚙️** zit. Anders voedt hij alleen het huis: **P1 Voor Zendure** = P1 − EV-laadvermogen. **EV Laadvermogen Sensor⚙️** neemt een of meer sensoren van de eigen meter van de laadpaal, gescheiden door komma''s (W of kW, opgeteld). De auto telt als ladend als **Laadpaal Status Sensor⚙️** de waarde **Laadpaal Status Bij Laden⚙️** toont, of als het EV-laadvermogen 30 seconden boven **EV Drempel⚙️** blijft. Zonder EV Laadvermogen Sensor⚙️ gaat de accu tijdens het laden naar **Smart Charge Only**. Zet **Home Energy Meter Sensor⚙️** op het tabblad Settings op **sensor.zendure_p1_corrected**.'
+      - type: entities
+        entities:
+        - entity: input_number.zendure_ev_margin
+          name: EV Marge
+        - entity: input_number.zendure_ev_min_soc
+          name: EV Min. Laadniveau
+        - entity: input_text.zendure_ev_power_sensor
+          name: EV Laadvermogen Sensor
+        - entity: input_text.zendure_ev_charger_status_sensor
+          name: Laadpaal Status Sensor
+        - entity: input_text.zendure_ev_charger_status_value
+          name: Laadpaal Status Bij Laden
+        - entity: input_number.zendure_ev_threshold
+          name: EV Drempel
+        - type: divider
+        - entity: sensor.zendure_ev_power
+          name: EV Laadvermogen
+        - entity: binary_sensor.zendure_ev_charging
+          name: Auto Laadt
+        - entity: sensor.zendure_battery_headroom
+          name: Accu Ruimte
+        - entity: sensor.zendure_solar_surplus_remaining
+          name: Zonoverschot (Rest Van De Dag)
+        - entity: sensor.zendure_p1_corrected
+          name: P1 Voor Zendure
+      - type: heading
+        icon: ''
+        heading: Configuratie (Zonneverwachting)
+        heading_style: title
+      - type: markdown
+        text_only: true
+        visibility:
+        - condition: state
+          entity: input_boolean.dashboard_setting_show_help
+          state: 'on'
+        content: <ha-alert alert-type="info">Helptekst</ha-alert>**Zon Zekerheid⚙️** is het deel van de zonneverwachting dat meetelt (70% is een veilige start). **Huis Basislast⚙️** is het verwachte huisverbruik overdag. **Zonneverwachting Vandaag⚙️**, **Morgen⚙️** en **Rest Vandaag⚙️** nemen een of meer kWh-sensoren (bijvoorbeeld een per dakvlak), gescheiden door komma's; die worden opgeteld. Forecast.Solar en Open-Meteo Solar Forecast leveren ze allebei.
+      - type: entities
+        entities:
+        - entity: input_text.zendure_forecast_today_sensor
+          name: Zonneverwachting Vandaag
+        - entity: input_text.zendure_forecast_tomorrow_sensor
+          name: Zonneverwachting Morgen
+        - entity: input_text.zendure_forecast_remaining_sensor
+          name: Zonneverwachting Rest Vandaag
+        - type: divider
+        - entity: input_number.zendure_forecast_certainty
+          name: Zon Zekerheid
+        - entity: input_number.zendure_house_base_load
+          name: Huis Basislast
+      - type: heading
+        icon: ''
+        heading: Configuratie (Sensoren)
+        heading_style: title
+      - type: markdown
+        text_only: true
+        visibility:
+        - condition: state
+          entity: input_boolean.dashboard_setting_show_help
+          state: 'on'
+        content: <ha-alert alert-type="info">Helptekst</ha-alert>**Prijssensor Met Data⚙️** is de EPEX Spot-prijssensor met het attribuut *data* (alle prijzen van vandaag en morgen); netladen plant daarmee. **Netvermogen Sensor (P1)⚙️** is de echte P1-meter (+ afname, − teruglevering, W of kW). **P1 Voor Zendure** wordt daaruit berekend.
+      - type: entities
+        entities:
+        - entity: input_text.zendure_price_data_sensor
+          name: Prijssensor Met Data
+        - entity: input_text.zendure_grid_power_sensor
+          name: Netvermogen Sensor (P1)
+    - type: grid
+      cards:
+      - type: heading
+        heading: Logboek (laatste 24 uur)
+        heading_style: title
+        badges:
+        - type: button
+          icon: mdi:information
+          tap_action:
+            action: navigate
+            navigation_path: /logbook
+          color: '#01a180'
+          text: Meer
+      - type: logbook
+        target:
+          entity_id:
+          - input_select.zendure_operation_mode
+        grid_options:
+          columns: 12
+          rows: 12
+        hours_to_show: 24
+    - type: grid
+      column_span: 4
+      cards:
+      - type: heading
+        icon: ''
+        heading: Help
+        heading_style: title
+        badges:
+        - type: button
+          icon: mdi:cog
+          text: Zendure Instellingen
+          color: '#01a180'
+          tap_action:
+            action: navigate
+            navigation_path: configuratie
+      - type: markdown
+        content: |-
+          {% set p1 = 'sensor.zendure_p1_corrected' %}
+          {% set meter = states('input_text.home_energy_setting_meter_sensor') %}
+          {% set last = states('input_datetime.zendure_gielz_automation_last_time_executed') %}
+          {% set alive = last not in ['unknown', 'unavailable', ''] and (as_timestamp(now()) - as_timestamp(last, 0)) < 120 %}
+          {% set regie = is_state('input_boolean.zendure_control_active', 'on') %}
+          {% set mode = states('input_select.zendure_operation_mode') %}
+          {% set desired = states('sensor.zendure_desired_mode') %}
+          {% set maxsoc = states('input_number.zendure_setting_maximum_allowed_state_of_charge') | float(100) %}
+          {% set minsoc = states('input_number.zendure_setting_minimum_allowed_state_of_charge') | float(10) %}
+          {% set target = states('input_number.zendure_grid_charging_target_soc') | float(80) %}
+          {% set evmin = states('input_number.zendure_ev_min_soc') | float(30) %}
+          {% set prices = state_attr(states('input_text.zendure_price_data_sensor'), 'data') or [] %}
+          {% set ns = namespace(n=0) %}
+          **Controles**
+
+          {% if not alive %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="error">De Gielz-automatisering heeft al meer dan 2 minuten niet gedraaid. Dit tabblad kiest alleen de Operation Mode; de Gielz-automatisering doet de eigenlijke aansturing.</ha-alert>
+          {% endif %}{% if meter != p1 %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**Home Energy Meter Sensor⚙️** op het tabblad Settings is *{{ meter if meter else 'leeg' }}*. Zet hem op *{{ p1 }}*, anders heeft de EV-correctie geen effect.</ha-alert>
+          {% elif not has_value(p1) %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="error">*{{ p1 }}* is niet beschikbaar. Gielz zet de Zendure na 1 minuut zonder energiemeter stil (noodstop).</ha-alert>
+          {% endif %}{% if not regie and mode == 'Quick Charge' %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**Regie Actief⚙️** staat uit, maar de Operation Mode is nog **Quick Charge**: de accu blijft van het net laden. Kies een andere modus op het tabblad Zendure.</ha-alert>
+          {% elif regie and mode not in ['Smart Matching', 'Smart Charge Only', 'Smart Discharge Only', 'Quick Charge', 'Dynamic Smart Matching', 'Dynamic Smart Matching (Expensive)', 'Dynamic Trading + Smart Matching'] %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="info">Je hebt zelf **{{ mode }}** gekozen, dus de regie wacht. De regie neemt het weer over zodra je een optie van Basismodus⚙️, Smart Charge Only of Quick Charge kiest.</ha-alert>
+          {% elif regie and mode != desired %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="info">De Operation Mode (**{{ mode }}**) wijkt af van de Gewenste Modus (**{{ desired }}**). Er wordt omgeschakeld bij de volgende wijziging van de Gewenste Modus. Zet **Regie Actief⚙️** uit en weer aan om nu om te schakelen.</ha-alert>
+          {% endif %}{% if target > maxsoc %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="info">**Doel Laadniveau⚙️** ({{ target | int }}%) is hoger dan **Max. State Of Charge⚙️** ({{ maxsoc | int }}%). Netladen stopt bij {{ maxsoc | int }}%.</ha-alert>
+          {% endif %}{% if evmin <= minsoc %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**EV Min. Laadniveau⚙️** ({{ evmin | int }}%) is niet hoger dan **Min. State Of Charge⚙️** ({{ minsoc | int }}%). De auto kan de accu leegtrekken; er blijft niets over voor de avond.</ha-alert>
+          {% endif %}{% if is_state('input_boolean.zendure_grid_charging_allowed', 'on') and prices | count == 0 %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">Netladen is toegestaan, maar *{{ states('input_text.zendure_price_data_sensor') }}* heeft geen prijzen. De regie kan niet plannen en laadt niet van het net.</ha-alert>
+          {% endif %}{% set base = states('input_select.zendure_base_mode') %}{% if base.startswith('Dynamic') and is_state('input_boolean.zendure_grid_charging_allowed', 'on') %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**Basismodus⚙️** is **{{ base }}** en **Netladen Toegestaan⚙️** staat aan. Gielz laadt dan ook zelf van het net in de goedkoopste periode, tot Max. State Of Charge⚙️. Gebruik een van de twee.</ha-alert>
+          {% endif %}{% if base.startswith('Dynamic') and not states('input_text.dynamic_setting_nordpool_sensor').lower().startswith('sensor') %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**Basismodus⚙️** is **{{ base }}**, maar **Dynamic Nordpool Sensor⚙️** op het tabblad Settings is leeg. Zonder die sensor laadt de Dynamic-modus nooit van het net en wacht hij niet op dure uren.</ha-alert>
+          {% endif %}{% if not states('input_text.zendure_ev_power_sensor').startswith('sensor.') %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**EV Laadvermogen Sensor⚙️** is leeg: terwijl de auto laadt, stopt de accu helemaal in plaats van het huis te voeden. Vul de vermogenssensor(en) van de laadpaalmeter in, gescheiden door komma's.</ha-alert>
+          {% endif %}{% if states('input_number.zendure_house_base_load') | float(0) <= 100 and states('input_number.zendure_forecast_certainty') | float(0) <= 50 %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">De waarden op dit tabblad lijken niet ingesteld (Huis Basislast⚙️ 100 W, Zon Zekerheid⚙️ 50%). Druk op **Standaardwaarden** bovenaan dit tabblad.</ha-alert>
+          {% endif %}{% if state_attr('sensor.zendure_battery_efficiency', 'source') == 'fallback' %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="info">Gielz heeft nog geen round-trip-rendement; **Rendement Standaard⚙️** ({{ states('input_number.zendure_efficiency_fallback') | int(0) | string | replace('.', ',') }}%) wordt gebruikt.</ha-alert>
+          {% endif %}{% if base.startswith('Dynamic') and states('input_number.dynamic_setting_minimal_spread') | float(0) > 0 %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="info">**Dynamic Minimal Spread⚙️** is {{ states('input_number.dynamic_setting_minimal_spread') | int(0) | string | replace('.', ',') }}%. De regie controleert al of netladen loont; bij (Expensive) stopt een minimale spread ook het ontladen op dagen met weinig spread.</ha-alert>
+          {% endif %}{% set fx = states('input_text.zendure_forecast_today_sensor').replace(' ', '').split(',') | select('match', 'sensor\.') | list %}{% if fx | count == 0 or not has_value(fx[0]) %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**Zonneverwachting Vandaag⚙️** heeft geen waarde. Zonder verwachting kan de regie de zon niet inschatten: de accu ondersteunt de auto dan nooit en netladen rekent met nul zon.</ha-alert>
+          {% endif %}{% if ns.n == 0 %}<ha-alert alert-type="success">Alle controles in orde.</ha-alert>{% endif %}
+        grid_options:
+          columns: full
+          rows: auto
+      - type: markdown
+        content: |-
+          **Hoe het werkt**
+
+          De Gielz-automatisering stuurt de Zendure nog steeds elke 5 seconden aan, met de **Operation Mode** op het tabblad Zendure en de waarden op het tabblad Settings. Dit tabblad bepaalt alleen **welke** Operation Mode actief is.
+
+          De **Gewenste Modus** wordt in deze volgorde gekozen:
+
+          1. **Quick Charge** — Netladen Toegestaan⚙️ staat aan en Nu Laden staat aan (een van de goedkoopste prijstijdvakken).
+          2. **Smart Charge Only** — de auto laadt, de zon vult de accu vandaag niet meer aan en er is geen EV Laadvermogen Sensor⚙️ ingesteld.
+          3. **Smart Matching / Smart Charge Only** — Basismodus⚙️ is een Dynamic-modus, maar netladen loont vandaag niet (Netladen Rendabel Vandaag staat uit). Bij (Expensive): Smart Matching in de dure uren van Gielz, Smart Charge Only in de andere uren. Andere Dynamic-modi: Smart Matching.
+          4. **Basismodus⚙️** — in alle andere gevallen.
+
+          Met **Regie Actief⚙️** aan volgt de Operation Mode de Gewenste Modus, telkens als de Gewenste Modus verandert. Elke omschakeling komt in het logboek op dit tabblad.
+
+          **De modi die de regie gebruikt (Gielz)**
+
+          - **Smart Matching** — laadt met zonne-overschot en ontlaadt om het huisverbruik te dekken, met 0 W op de P1-meter als doel.
+          - **Smart Charge Only** — laadt alleen met zonne-overschot; ontlaadt nooit.
+          - **Smart Discharge Only** — ontlaadt alleen; slaat nooit zonne-overschot op.
+          - **Quick Charge** — laadt van het net op Max. Charge Power⚙️, wat de P1-meter ook zegt.
+          - **Dynamic Smart Matching** — Smart Matching, plus netladen in de goedkoopste Nordpool-periode.
+          - **Dynamic Smart Matching (Expensive)** — laadt met zonne-overschot en van het net in de goedkoopste periode; ontlaadt alleen in de duurste periode.
+          - **Dynamic Trading + Smart Matching** — Smart Matching, plus netladen als het goedkoop is en op vol vermogen terugleveren aan het net als het duur is.
+
+          *De waarden tussen haakjes hieronder zijn de geadviseerde startwaarden.*
+        grid_options:
+          columns: 12
+          rows: auto
+      - type: markdown
+        content: |
+          **Opties: Regie & Netladen**
+
+          <details>
+          <summary><b>Regie Actief⚙️ (uit)</b></summary>
+
+          De hoofdschakelaar. **Aan**: de Operation Mode volgt de Gewenste Modus. **Uit**: er wordt niets geschakeld, maar alle waarden rekenen door, zodat je ziet wat de regie zou doen.
+
+          *Zendure:* uitzetten zet de Operation Mode **niet** terug. Kies zelf een modus op het tabblad Zendure.
+
+          </details>
+          <details>
+          <summary><b>Basismodus⚙️ (Smart Matching)</b></summary>
+
+          De modus voor normale situaties. Zolang de regie actief is, vervangt dit het zelf kiezen van de Operation Mode.
+
+          - **Smart Matching**: normaal gebruik van de accu.
+          - **Smart Charge Only**: bewaar de accu voor later; hij ontlaadt niet.
+          - **Smart Discharge Only**: maak de accu leeg; zonne-overschot gaat naar het net.
+          - **Dynamic Smart Matching / (Expensive) / Trading + Smart Matching**: de prijsmodi van Gielz. Die hebben **Dynamic Nordpool Sensor⚙️** op het tabblad Settings nodig en laden zelf van het net, dus laat **Netladen Toegestaan⚙️** uit.
+
+          *Tip:* zet Basismodus⚙️ op de modus die je anders zelf zou kiezen **voordat** je Regie Actief⚙️ aanzet; anders zet de regie je modus om naar de Basismodus⚙️.
+
+          </details>
+          <details>
+          <summary><b>Netladen Toegestaan⚙️ (uit)</b></summary>
+
+          Staat **Quick Charge** toe in de goedkoopste prijstijdvakken als er te weinig zon wordt verwacht. **Uit**: de accu wordt alleen door de zon geladen (of door Gielz zelf, als Basismodus⚙️ een Dynamic-modus is). Laat dit uit bij een Dynamic-Basismodus⚙️.
+
+          </details>
+          <details>
+          <summary><b>Doel Laadniveau⚙️ (80%)</b></summary>
+
+          Hoe vol de accu moet zijn om **Klaar Om⚙️**. De energie die de zon naar verwachting aanvult (**Zon Vult Aan**) gaat er eerst af, dus op een zonnige dag komt er weinig of niets van het net.
+
+          *Zendure:* begrensd door **Max. State Of Charge⚙️** op het tabblad Settings.
+
+          </details>
+          <details>
+          <summary><b>Max. Prijs⚙️ (0,30 €/kWh)</b></summary>
+
+          Geen netladen boven deze prijs. Dit is de kale EPEX-marktprijs, **exclusief** btw, energiebelasting en leveranciersopslag, dus je echte afnameprijs is hoger. Een negatieve waarde betekent: alleen laden als je betaald krijgt om stroom te gebruiken.
+
+          </details>
+          <details>
+          <summary><b>Klaar Om⚙️ (17:00)</b></summary>
+
+          Einde van het laadvenster. De regie kiest de goedkoopste tijdvakken tussen nu en dit tijdstip (morgen, als het tijdstip vandaag al voorbij is). De prijzen van morgen komen rond 13:00 beschikbaar; tot dan tellen alleen de tijdvakken van vandaag. 17:00 betekent dat de accu vol is vóór de avondpiek.
+
+          </details>
+        grid_options:
+          columns: 12
+          rows: auto
+      - type: markdown
+        content: |
+          **Opties: Laadpaal & Zonneverwachting**
+
+          <details>
+          <summary><b>EV Marge⚙️ (1 kWh)</b></summary>
+
+          Extra zonne-energie, bovenop **Accu Ruimte**, die nog verwacht moet worden voordat de accu de auto mag ondersteunen. Hoger is voorzichtiger. Staat de ondersteuning eenmaal aan, dan blijft die aan tot het verwachte overschot onder Accu Ruimte zakt, zodat hij niet steeds aan en uit schakelt.
+
+          </details>
+          <details>
+          <summary><b>EV Min. Laadniveau⚙️ (30%)</b></summary>
+
+          Onder dit laadniveau ondersteunt de accu de auto nooit.
+
+          *Zendure:* houd dit ruim boven **Min. State Of Charge⚙️** op het tabblad Settings, zodat er energie overblijft voor de avond.
+
+          </details>
+          <details>
+          <summary><b>EV Laadvermogen Sensor⚙️ (leeg)</b></summary>
+
+          Een of meer vermogenssensoren van de eigen meter van de laadpaal, gescheiden door komma's, in W of kW. Ze worden opgeteld, dus een meter per fase werkt: *sensor.charger_l1_power, sensor.charger_l2_power*, of één sensor met het totale vermogen. Negatieve waarden tellen als positief.
+
+          - **Ingevuld**: zolang de accu de auto niet mag ondersteunen, is **P1 Voor Zendure** = P1 − EV-laadvermogen, maar nooit meer dan wat het huis zonder accu van het net zou nemen. De accu blijft het huis voeden, negeert de auto en laadt door de correctie nooit van het net.
+          - **Leeg, of een van de sensoren niet beschikbaar**: alleen de laadpaalstatus telt, en de accu gaat naar **Smart Charge Only** zolang de auto laadt. Het huis wordt dan ook niet door de accu gevoed.
+
+          </details>
+          <details>
+          <summary><b>Zonneverwachting Vandaag / Morgen / Rest Vandaag⚙️ (sensor.energy_production_…)</b></summary>
+
+          Een of meer kWh-sensoren van je zonneverwachting, gescheiden door komma's; die worden opgeteld, dus een sensor per dakvlak werkt. Standaard: *sensor.energy_production_today*, *…_tomorrow* en *…_today_remaining* (Forecast.Solar en Open-Meteo Solar Forecast).
+
+          </details>
+          <details>
+          <summary><b>Laadpaal Status Sensor⚙️ (leeg) en Laadpaal Status Bij Laden⚙️ (Charging)</b></summary>
+
+          Een sensor van je laadpaal die laat zien wanneer hij laadt, en de status die hij dan heeft (niet hoofdlettergevoelig, bijv. *Charging* of *on*). Laat de sensor leeg als je alleen EV Laadvermogen Sensor⚙️ met EV Drempel⚙️ gebruikt.
+
+          </details>
+          <details>
+          <summary><b>Prijssensor Met Data⚙️ (sensor.epex_spot_data_market_price)</b></summary>
+
+          De EPEX Spot-prijssensor met het attribuut *data* (kale marktprijs excl. btw per tijdvak). Netladen en Laadgrens plannen daarmee.
+
+          </details>
+          <details>
+          <summary><b>Netvermogen Sensor (P1)⚙️ (sensor.homewizard_p1_power)</b></summary>
+
+          De echte netmeter: + afname, − teruglevering, in W of kW. **P1 Voor Zendure** = deze sensor min de auto zolang de accu hem niet mag ondersteunen.
+
+          </details>
+          <details>
+          <summary><b>EV Drempel⚙️ (1000 W)</b></summary>
+
+          De auto telt als ladend als **Laadpaal Status Sensor⚙️** de waarde **Laadpaal Status Bij Laden⚙️** toont **of** als het EV-laadvermogen 30 seconden boven deze waarde blijft. De tweede regel vangt sessies op terwijl de laadpaalstatus niet beschikbaar is of achterloopt. Houd hem onder het laagste laadvermogen van de auto (ongeveer 1.400 W op één fase) en boven het standbyverbruik van de laadpaal.
+
+          </details>
+          <details>
+          <summary><b>Rendement Standaard⚙️ (85%)</b></summary>
+
+          Round-trip-rendement dat wordt gebruikt als Gielz *RTE total* niet beschikbaar is of buiten 50–100% ligt. Normaal volgt **Accu Rendement** Gielz (energie eruit ÷ energie erin, inclusief het eigen verbruik van de accu).
+
+          </details>
+          <details>
+          <summary><b>Slijtagekosten⚙️ (0 €/kWh)</b></summary>
+
+          Accuslijtage per kWh die van het net is geladen, incl. btw. Verhoogt Rendabele Spread en verlaagt Laadgrens. Vuistregel: accuprijs ÷ (capaciteit × verwachte volledige cycli), bijv. € 2.500 ÷ (11 kWh × 6.000) ≈ € 0,04. 0 negeert slijtage.
+
+          </details>
+          <details>
+          <summary><b>Zon Zekerheid⚙️ (70%)</b></summary>
+
+          Het deel van de zonneverwachting dat meetelt. Lager betekent meer netladen en minder EV-ondersteuning.
+
+          </details>
+          <details>
+          <summary><b>Huis Basislast⚙️ (500 W)</b></summary>
+
+          Verwacht huisverbruik overdag. Wordt van de zonneverwachting afgetrokken. Hoger is voorzichtiger.
+
+          </details>
+          <details>
+          <summary><b>Berekende waarden</b></summary>
+
+          - **Zon Vult Aan (Komende Dag)**: zonneverwachting × zekerheid − basislast × daglichturen, hoogstens Max. Charge Power⚙️ × die uren. Overdag de rest van vandaag; 's nachts de volgende dag.
+          - **Nodig Van Net**: (doel − huidig laadniveau) × capaciteit − Zon Vult Aan.
+          - **Nu Laden**: aan in de goedkoopste tijdvakken die nodig zijn om Nodig Van Net te laden (op ongeveer 92% van Max. Charge Power⚙️), als de prijs niet boven Max. Prijs⚙️ ligt en de all-in prijs niet boven Laadgrens.
+          - **Laadgrens (All-in)**: Accu Rendement × gemiddelde all-in prijs (EPEX + inkoopkosten + energiebelasting, × btw) van de uren na Klaar Om⚙️ die de lading vervangt (Nodig Van Net × rendement ÷ Huis Basislast⚙️ uren) − Slijtagekosten⚙️.
+          - **Accu Rendement**: Gielz RTE total, of Rendement Standaard⚙️.
+          - **Rendabele Spread**: de spread die Gielz vandaag moet zien voordat netladen loont: ((goedkoop + opslag + slijtage) ÷ rendement − opslag − goedkoop) ÷ goedkoop, met goedkoop = de gemiddelde goedkope prijs van Gielz en opslag = (inkoopkosten + energiebelasting) op de btw-basis van de Nordpool-sensor. De tarieven komen van het tabblad Besparing, of zijn de Nederlandse standaardwaarden van 2026/2027 zonder het Besparing-package.
+          - **Netladen Rendabel Vandaag**: aan als de spread van Gielz (DSC bij Dynamic Smart Matching) minstens Rendabele Spread is.
+          - **Accu Ruimte**: energie tot Max. State Of Charge⚙️ bereikt is.
+          - **Zonoverschot (Rest Van De Dag)**: rest van de verwachting van vandaag × zekerheid − basislast tot zonsondergang.
+          - **P1 Voor Zendure**: het vermogen dat Gielz als huisverbruik ziet (zie EV Laadvermogen Sensor⚙️).
+
+          </details>
+        grid_options:
+          columns: 12
+          rows: auto
+      - type: markdown
+        content: |
+          **Effect op de Zendure-instellingen**
+
+          <details>
+          <summary><b>Operation Mode (tabblad Zendure)</b></summary>
+
+          Wordt door de regie ingesteld. Kies zelf **Standby**, **Manual**, **Quick Discharge** of **Dynamic Trading** om de regie te pauzeren. Kies je een modus die de regie gebruikt, dan blijft die staan tot de Gewenste Modus verandert.
+
+          </details>
+          <details>
+          <summary><b>Home Energy Meter Sensor⚙️</b></summary>
+
+          Moet **sensor.zendure_p1_corrected** zijn. Gielz leest daar elke 5 seconden het huisverbruik uit. Gelijk aan je P1-meter, behalve als de auto laadt, de accu hem niet mag ondersteunen en er een EV Laadvermogen Sensor⚙️ is ingesteld.
+
+          </details>
+          <details>
+          <summary><b>Max. Charge Power⚙️</b></summary>
+
+          Vermogen van **Quick Charge** tijdens netladen. De regie gebruikt het ook om te berekenen hoeveel goedkope tijdvakken nodig zijn en hoeveel de zon per uur kan aanvullen.
+
+          </details>
+          <details>
+          <summary><b>Min. / Max. State Of Charge⚙️</b></summary>
+
+          **Min.** is de ontlaadgrens in elke modus. **Max.** is de bovengrens voor laden met zon en van het net; die begrenst Doel Laadniveau⚙️ en bepaalt Accu Ruimte.
+
+          </details>
+          <details>
+          <summary><b>Laad- en ontlaadwaarden</b></summary>
+
+          Start Charging At, Charge Buffer, Start Discharge At, Discharge Buffer en Max Discharge Power worden niet veranderd. Gielz gebruikt ze in de slimme modus die de regie kiest.
+
+          </details>
+          <details>
+          <summary><b>Knop Standaardwaarden (dit tabblad)</b></summary>
+
+          Zet elke waarde op dit tabblad op de startwaarde tussen haakjes. EV Laadvermogen Sensor⚙️, Regie Actief⚙️, Netladen Toegestaan⚙️ en Basismodus⚙️ worden niet veranderd.
+
+          </details>
+          <details>
+          <summary><b>Knop Set Default Settings (tabblad Settings)</b></summary>
+
+          Zet de Gielz-waarden terug: Min. 10%, Max. 100%, de buffers en startwaarden, en Standby Delay. Verandert dit tabblad, Max. Charge Power⚙️ en Home Energy Meter Sensor⚙️ niet. Controleer daarna Max. State Of Charge⚙️.
+
+          </details>
+          <details>
+          <summary><b>Dynamic-modi (Nordpool)</b></summary>
+
+          Kies een Dynamic Smart Matching-modus als **Basismodus⚙️** om Gielz de goedkope en dure uren te laten regelen. De EV-regels blijven werken: terwijl de auto laadt en de accu hem niet mag ondersteunen, schakelt de regie naar **Smart Charge Only**, zodat de accu in de dure periode niet in de auto wordt leeggetrokken. Daarna schakelt hij terug naar de Dynamic-modus.
+
+          Gielz vergelijkt kale Nordpool-prijzen met **Dynamic Minimal Spread⚙️**, zonder accuverliezen of belastingen. Als de spread van Gielz vandaag onder **Rendabele Spread** ligt, laadt de accu die dag niet van het net. Bij (Expensive) houdt de regie de timing aan: **Smart Matching** in de dure uren van Gielz (Dynamic Highest Price X Period⚙️), **Smart Charge Only** in de andere uren, zodat opgeslagen zon wordt bewaard voor de dure uren. De andere Dynamic-modi worden Smart Matching. Laat Dynamic Minimal Spread⚙️ op 0; bij (Expensive) zou die ook het ontladen stoppen.
+
+          Gielz Dynamic of Netladen van de regie: gebruik een van de twee.
+
+          - **Gielz Dynamic** laadt in de goedkoopste periode tot **Max. State Of Charge⚙️**, zonder naar de zonneverwachting te kijken, en (Expensive) bewaart de accu voor de duurste uren.
+          - **Netladen⚙️** laadt alleen wat de zon naar verwachting niet aanvult, maar bewaart de accu niet voor dure uren.
+
+          </details>
+          <details>
+          <summary><b>Valkuilen</b></summary>
+
+          - Zet **Home Energy Meter Sensor⚙️** terug voordat je het package verwijdert. Anders wordt P1 Voor Zendure onbeschikbaar en zet Gielz de Zendure na 1 minuut stil.
+          - Maar één Home Assistant mag de Zendure aansturen. Zet op het andere systeem de Gielz-automatisering en Regie Actief⚙️ uit.
+          - Vertragingen: EV-ondersteuning start 5 minuten nadat aan de voorwaarden is voldaan; Nu Laden blijft 2 minuten langer aan; de auto telt als ladend tot 1 minuut nadat hij stopt.
+          - Als je het Gielz-dashboard opnieuw importeert, verdwijnt dit tabblad. Plak het daarna terug.
+
+          </details>
+        grid_options:
+          columns: 12
+          rows: auto
+    cards: []
+    dense_section_placement: false

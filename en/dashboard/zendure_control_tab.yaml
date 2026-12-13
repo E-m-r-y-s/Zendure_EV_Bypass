@@ -1,0 +1,589 @@
+# Zendure Control - extra tab for the Gielz Zendure dashboard (Global EN)
+# Uses the entities from packages/zendure_energy_control.yaml.
+#
+# Add or replace:
+#   Zendure dashboard -> pencil (edit) -> three dots -> Raw configuration editor.
+#   If the tab is already there, first delete the old block (from "  - type: sections" with
+#   "path: zendure-control" up to the next tab).
+#   Paste everything from the line "  - type: sections" below under "views:",
+#   between the Settings tab (path: configuratie) and Releasenotes.
+#   The first line starts with 2 spaces, like the other tabs. Save.
+  - type: sections
+    max_columns: 4
+    title: Zendure Control
+    path: zendure-control
+    icon: mdi:robot-outline
+    sections:
+    - type: grid
+      cards:
+      - type: heading
+        icon: ''
+        heading: Control
+        heading_style: title
+        badges:
+        - type: entity
+          show_state: true
+          show_icon: true
+          entity: sensor.zendure_desired_mode
+          icon: mdi:directions-fork
+          color: '#01a180'
+          tap_action:
+            action: more-info
+        - type: entity
+          show_state: true
+          show_icon: false
+          entity: input_boolean.zendure_control_active
+          icon: mdi:robot-outline
+          color: '#01a180'
+          tap_action:
+            action: more-info
+        - type: button
+          icon: mdi:restore
+          text: Default settings
+          color: '#01a180'
+          tap_action:
+            action: perform-action
+            perform_action: script.zendure_control_default_settings
+            target: {}
+            data: {}
+            confirmation:
+              title: Restore default settings ?
+              text: All values on this tab go back to the advised starting values. EV Charging Power Sensor, Control Active, Grid Charging Allowed and Base Mode stay as they are.
+              confirm_text: Restore
+              dismiss_text: Cancel
+      - type: markdown
+        text_only: true
+        visibility:
+        - condition: state
+          entity: input_boolean.dashboard_setting_show_help
+          state: 'on'
+        content: <ha-alert alert-type="info">Help text</ha-alert>**Control Active⚙️** is the main switch. When it is off, all sensors keep calculating, but the Zendure mode is not changed. **Base Mode⚙️** is used when nothing special is going on; this can also be a Dynamic Smart Matching mode. The control only switches between the Base Mode⚙️ options, **Smart Charge Only** and **Quick Charge**. A mode you choose yourself outside that list (Standby, Manual, Quick Discharge, Dynamic Trading) is left alone.
+      - type: markdown
+        content: "{% set g = states('sensor.zendure_desired_mode') %}\n{% set h = states('input_select.zendure_operation_mode') %}\n**Desired mode:** {{ g }}  \n**Current mode:** {{ h }}{% if is_state('input_boolean.zendure_control_active', 'off') %} (control inactive){% elif h not in ['Smart Matching', 'Smart Charge Only', 'Smart Discharge Only', 'Quick Charge', 'Dynamic Smart Matching', 'Dynamic Smart Matching (Expensive)', 'Dynamic Trading + Smart Matching'] %} (manual mode, control waits){% endif %}\n\n{% if is_state('input_boolean.zendure_grid_charging_allowed', 'on') and is_state('binary_sensor.zendure_grid_charging_now', 'on') %}Cheapest hour: {{ states('sensor.zendure_grid_charging_needed') }} kWh from the grid to reach {{ states('input_number.zendure_grid_charging_target_soc') | int(0) }}%.{% elif is_state('binary_sensor.zendure_ev_charging', 'on') and is_state('binary_sensor.zendure_battery_may_support_ev', 'off') and not has_value('sensor.zendure_ev_power') %}Car is charging and the sun will not refill the battery today. Without an EV meter the battery does not discharge.{% elif is_state('binary_sensor.zendure_ev_charging', 'on') and is_state('binary_sensor.zendure_battery_may_support_ev', 'on') %}Car is charging and the sun will refill the battery: the battery may support the car.{% elif is_state('binary_sensor.zendure_ev_charging', 'on') %}Car is charging ({{ states('sensor.zendure_ev_power') }} W from the charger meter): the battery covers the house only. P1 For Zendure: {{ states('sensor.zendure_p1_corrected') }} W.{% elif states('input_select.zendure_base_mode').startswith('Dynamic') and is_state('binary_sensor.zendure_arbitrage_profitable', 'off') %}Grid charging does not pay today: Gielz sees a spread of {{ state_attr('sensor.zendure_profitable_spread', 'gielz_spread') }}%, it pays from {{ states('sensor.zendure_profitable_spread') }}%. No grid charging{% if is_state('input_select.zendure_base_mode', 'Dynamic Smart Matching (Expensive)') %}; the battery only discharges in Gielz's expensive hours{{ ' (now: expensive)' if g == 'Smart Matching' else ' (now: not expensive, Smart Charge Only)' }}{% endif %}.{% else %}Base mode.{% endif %}"
+      - type: entities
+        entities:
+        - entity: input_boolean.zendure_control_active
+          name: Control Active
+        - entity: input_select.zendure_base_mode
+          name: Base Mode
+      - type: heading
+        icon: ''
+        heading: Configuration (Grid Charging)
+        heading_style: title
+        badges:
+        - type: entity
+          show_state: true
+          show_icon: true
+          entity: sensor.zendure_grid_charging_needed
+          icon: mdi:battery-charging-medium
+          color: '#01a180'
+          tap_action:
+            action: more-info
+        - type: entity
+          show_state: true
+          show_icon: false
+          entity: binary_sensor.zendure_grid_charging_now
+          icon: mdi:cash-clock
+          color: '#01a180'
+          tap_action:
+            action: more-info
+      - type: markdown
+        text_only: true
+        visibility:
+        - condition: state
+          entity: input_boolean.dashboard_setting_show_help
+          state: 'on'
+        content: '<ha-alert alert-type="info">Help text</ha-alert>When too little sun is expected, the battery is charged from the grid up to **Target State Of Charge⚙️** in the cheapest hours before **Ready At⚙️**. It never charges above **Max. Price⚙️** (EPEX, excl. VAT), and only in hours whose all-in price is below **Charge Limit**: battery efficiency × the average all-in price of the hours the charge replaces after Ready At⚙️, minus **Wear Cost⚙️**. **Needed From Grid** already subtracts what the sun is expected to add.'
+      - type: entities
+        entities:
+        - entity: input_boolean.zendure_grid_charging_allowed
+          name: Grid Charging Allowed
+        - entity: input_number.zendure_grid_charging_target_soc
+          name: Target State Of Charge
+        - entity: input_number.zendure_grid_charging_max_price
+          name: Max. Price
+        - entity: input_datetime.zendure_grid_charging_ready_at
+          name: Ready At
+        - type: divider
+        - entity: sensor.zendure_solar_refill_next_day
+          name: Sun Adds (Coming Day)
+        - entity: sensor.zendure_grid_charging_needed
+          name: Needed From Grid
+        - entity: sensor.zendure_grid_charging_limit
+          name: Charge Limit (All-in)
+        - entity: binary_sensor.zendure_grid_charging_now
+          name: Charge Now
+      - type: heading
+        icon: ''
+        heading: Configuration (Efficiency)
+        heading_style: title
+        badges:
+        - type: entity
+          show_state: true
+          show_icon: true
+          entity: sensor.zendure_battery_efficiency
+          icon: mdi:battery-sync-outline
+          color: '#01a180'
+          tap_action:
+            action: more-info
+        - type: entity
+          show_state: true
+          show_icon: false
+          entity: binary_sensor.zendure_arbitrage_profitable
+          icon: mdi:scale-balance
+          color: '#01a180'
+          tap_action:
+            action: more-info
+      - type: markdown
+        text_only: true
+        visibility:
+        - condition: state
+          entity: input_boolean.dashboard_setting_show_help
+          state: 'on'
+        content: <ha-alert alert-type="info">Help text</ha-alert>A kWh charged from the grid comes back as less than a kWh (**Battery Efficiency**, from Gielz *RTE total*). Energy tax, purchase costs and VAT are paid on every kWh you buy, so the price must rise well above the charge price before charging pays. **Profitable Spread** is the spread Gielz must see today; below it the battery does not charge from the grid. With **(Expensive)** it then still discharges only in Gielz's expensive hours (Smart Matching) and only charges from the sun in the other hours (Smart Charge Only); the other Dynamic modes become Smart Matching. **Wear Cost⚙️** adds battery wear per charged kWh (0 = ignore). **Efficiency Fallback⚙️** is used when Gielz has no efficiency yet.
+      - type: markdown
+        content: |-
+          {% set sp = 'sensor.zendure_profitable_spread' %}{% if has_value(sp) %}| Today (Gielz, Nordpool) | |
+          |:--|--:|
+          | Cheap hours, average | € {{ '%.4f' | format(state_attr(sp, 'cheap_average') | float(0)) }} |
+          | Pays from (expensive average) | € {{ '%.4f' | format(state_attr(sp, 'profitable_from') | float(0)) }} |
+          | Spread Gielz / needed | {{ state_attr(sp, 'gielz_spread') }}% / {{ states(sp) }}% |
+          | Result per charged kWh (incl. VAT) | € {{ '%.3f' | format(state_attr(sp, 'result_per_kwh') | float(0)) }} |
+          {% else %}No Gielz price periods today (Dynamic Nordpool Sensor⚙️ empty or no prices).{% endif %}
+      - type: entities
+        entities:
+        - entity: input_number.zendure_efficiency_fallback
+          name: Efficiency Fallback
+        - entity: input_number.zendure_wear_cost
+          name: Wear Cost
+        - type: divider
+        - entity: sensor.zendure_battery_efficiency
+          name: Battery Efficiency
+        - entity: sensor.zendure_profitable_spread
+          name: Profitable Spread
+        - entity: binary_sensor.zendure_arbitrage_profitable
+          name: Grid Charging Pays Today
+    - type: grid
+      cards:
+      - type: heading
+        icon: ''
+        heading: Configuration (EV Charger)
+        heading_style: title
+        badges:
+        - type: entity
+          show_state: true
+          show_icon: false
+          entity: binary_sensor.zendure_ev_charging
+          icon: mdi:ev-plug-type2
+          color: '#01a180'
+          tap_action:
+            action: more-info
+        - type: entity
+          show_state: true
+          show_icon: false
+          entity: binary_sensor.zendure_battery_may_support_ev
+          icon: mdi:battery-charging-wireless-outline
+          color: '#01a180'
+          tap_action:
+            action: more-info
+      - type: markdown
+        text_only: true
+        visibility:
+        - condition: state
+          entity: input_boolean.dashboard_setting_show_help
+          state: 'on'
+        content: '<ha-alert alert-type="info">Help text</ha-alert>While the car charges, the battery only supports it when the expected sun refills the battery before sunset, plus **EV Margin⚙️**, and the battery is above **EV Min. State Of Charge⚙️**. Otherwise it covers the house only: **P1 For Zendure** = P1 − EV charging power. **EV Charging Power Sensor⚙️** takes one or more sensors of the charger''s own meter, separated by commas (W or kW, summed). The car counts as charging when **EV Charger Status Sensor⚙️** shows **EV Charger Status When Charging⚙️**, or when the EV charging power stays above **EV Threshold⚙️** for 30 seconds. Without an EV Charging Power Sensor⚙️ the battery goes to **Smart Charge Only** during charging. Set **Home Energy Meter Sensor⚙️** on the Settings tab to **sensor.zendure_p1_corrected**.'
+      - type: entities
+        entities:
+        - entity: input_number.zendure_ev_margin
+          name: EV Margin
+        - entity: input_number.zendure_ev_min_soc
+          name: EV Min. State Of Charge
+        - entity: input_text.zendure_ev_power_sensor
+          name: EV Charging Power Sensor
+        - entity: input_text.zendure_ev_charger_status_sensor
+          name: EV Charger Status Sensor
+        - entity: input_text.zendure_ev_charger_status_value
+          name: EV Charger Status When Charging
+        - entity: input_number.zendure_ev_threshold
+          name: EV Threshold
+        - type: divider
+        - entity: sensor.zendure_ev_power
+          name: EV Charging Power
+        - entity: binary_sensor.zendure_ev_charging
+          name: Car Charging
+        - entity: sensor.zendure_battery_headroom
+          name: Battery Room
+        - entity: sensor.zendure_solar_surplus_remaining
+          name: Sun Surplus (Rest Of Day)
+        - entity: sensor.zendure_p1_corrected
+          name: P1 For Zendure
+      - type: heading
+        icon: ''
+        heading: Configuration (Forecast)
+        heading_style: title
+      - type: markdown
+        text_only: true
+        visibility:
+        - condition: state
+          entity: input_boolean.dashboard_setting_show_help
+          state: 'on'
+        content: <ha-alert alert-type="info">Help text</ha-alert>**Forecast Certainty⚙️** is the part of the solar forecast that is counted (70% is a safe start). **House Base Load⚙️** is the expected household consumption during daylight hours. **Solar Forecast Today⚙️**, **Tomorrow⚙️** and **Remaining Today⚙️** take one or more kWh sensors (for example one per roof side), separated by commas; they are added up. Forecast.Solar and Open-Meteo Solar Forecast both provide them.
+      - type: entities
+        entities:
+        - entity: input_text.zendure_forecast_today_sensor
+          name: Solar Forecast Today
+        - entity: input_text.zendure_forecast_tomorrow_sensor
+          name: Solar Forecast Tomorrow
+        - entity: input_text.zendure_forecast_remaining_sensor
+          name: Solar Forecast Remaining Today
+        - type: divider
+        - entity: input_number.zendure_forecast_certainty
+          name: Forecast Certainty
+        - entity: input_number.zendure_house_base_load
+          name: House Base Load
+      - type: heading
+        icon: ''
+        heading: Configuration (Sensors)
+        heading_style: title
+      - type: markdown
+        text_only: true
+        visibility:
+        - condition: state
+          entity: input_boolean.dashboard_setting_show_help
+          state: 'on'
+        content: <ha-alert alert-type="info">Help text</ha-alert>**Price Sensor With Data⚙️** is the EPEX Spot price sensor with the *data* attribute (all prices of today and tomorrow); grid charging plans with it. **Grid Power Sensor (P1)⚙️** is the real P1 meter (+ import, − export, W or kW). **P1 For Zendure** is built from it.
+      - type: entities
+        entities:
+        - entity: input_text.zendure_price_data_sensor
+          name: Price Sensor With Data
+        - entity: input_text.zendure_grid_power_sensor
+          name: Grid Power Sensor (P1)
+    - type: grid
+      cards:
+      - type: heading
+        heading: Logbook (last 24 hours)
+        heading_style: title
+        badges:
+        - type: button
+          icon: mdi:information
+          tap_action:
+            action: navigate
+            navigation_path: /logbook
+          color: '#01a180'
+          text: More
+      - type: logbook
+        target:
+          entity_id:
+          - input_select.zendure_operation_mode
+        grid_options:
+          columns: 12
+          rows: 12
+        hours_to_show: 24
+    - type: grid
+      column_span: 4
+      cards:
+      - type: heading
+        icon: ''
+        heading: Help
+        heading_style: title
+        badges:
+        - type: button
+          icon: mdi:cog
+          text: Zendure Settings
+          color: '#01a180'
+          tap_action:
+            action: navigate
+            navigation_path: configuratie
+      - type: markdown
+        content: |-
+          {% set p1 = 'sensor.zendure_p1_corrected' %}
+          {% set meter = states('input_text.home_energy_setting_meter_sensor') %}
+          {% set last = states('input_datetime.zendure_gielz_automation_last_time_executed') %}
+          {% set alive = last not in ['unknown', 'unavailable', ''] and (as_timestamp(now()) - as_timestamp(last, 0)) < 120 %}
+          {% set regie = is_state('input_boolean.zendure_control_active', 'on') %}
+          {% set mode = states('input_select.zendure_operation_mode') %}
+          {% set desired = states('sensor.zendure_desired_mode') %}
+          {% set maxsoc = states('input_number.zendure_setting_maximum_allowed_state_of_charge') | float(100) %}
+          {% set minsoc = states('input_number.zendure_setting_minimum_allowed_state_of_charge') | float(10) %}
+          {% set target = states('input_number.zendure_grid_charging_target_soc') | float(80) %}
+          {% set evmin = states('input_number.zendure_ev_min_soc') | float(30) %}
+          {% set prices = state_attr(states('input_text.zendure_price_data_sensor'), 'data') or [] %}
+          {% set ns = namespace(n=0) %}
+          **Checks**
+
+          {% if not alive %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="error">The Gielz automation has not run for more than 2 minutes. This tab only chooses the Operation Mode; the Gielz automation does the actual control.</ha-alert>
+          {% endif %}{% if meter != p1 %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**Home Energy Meter Sensor⚙️** on the Settings tab is *{{ meter if meter else 'empty' }}*. Set it to *{{ p1 }}*, otherwise the EV correction has no effect.</ha-alert>
+          {% elif not has_value(p1) %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="error">*{{ p1 }}* is unavailable. Gielz stops the Zendure after 1 minute without a home energy meter (emergency shutdown).</ha-alert>
+          {% endif %}{% if not regie and mode == 'Quick Charge' %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**Control Active⚙️** is off, but the Operation Mode is still **Quick Charge**: the battery keeps charging from the grid. Choose another mode on the Zendure tab.</ha-alert>
+          {% elif regie and mode not in ['Smart Matching', 'Smart Charge Only', 'Smart Discharge Only', 'Quick Charge', 'Dynamic Smart Matching', 'Dynamic Smart Matching (Expensive)', 'Dynamic Trading + Smart Matching'] %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="info">You chose **{{ mode }}** yourself, so the control waits. It takes over again when you choose a Base Mode⚙️ option, Smart Charge Only or Quick Charge.</ha-alert>
+          {% elif regie and mode != desired %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="info">The Operation Mode (**{{ mode }}**) differs from the Desired Mode (**{{ desired }}**). It is switched at the next change of the Desired Mode. Turn **Control Active⚙️** off and on to switch now.</ha-alert>
+          {% endif %}{% if target > maxsoc %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="info">**Target State Of Charge⚙️** ({{ target | int }}%) is above **Max. State Of Charge⚙️** ({{ maxsoc | int }}%). Grid charging stops at {{ maxsoc | int }}%.</ha-alert>
+          {% endif %}{% if evmin <= minsoc %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**EV Min. State Of Charge⚙️** ({{ evmin | int }}%) is not above **Min. State Of Charge⚙️** ({{ minsoc | int }}%). The car may empty the battery; nothing is left for the evening.</ha-alert>
+          {% endif %}{% if is_state('input_boolean.zendure_grid_charging_allowed', 'on') and prices | count == 0 %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">Grid charging is allowed, but *{{ states('input_text.zendure_price_data_sensor') }}* has no prices. The control cannot plan and will not charge from the grid.</ha-alert>
+          {% endif %}{% set base = states('input_select.zendure_base_mode') %}{% if base.startswith('Dynamic') and is_state('input_boolean.zendure_grid_charging_allowed', 'on') %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**Base Mode⚙️** is **{{ base }}** and **Grid Charging Allowed⚙️** is on. Gielz then also charges from the grid in its cheapest period, up to Max. State Of Charge⚙️. Use one of the two.</ha-alert>
+          {% endif %}{% if base.startswith('Dynamic') and not states('input_text.dynamic_setting_nordpool_sensor').lower().startswith('sensor') %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**Base Mode⚙️** is **{{ base }}**, but **Dynamic Nordpool Sensor⚙️** on the Settings tab is empty. Without it the Dynamic mode never charges from the grid or waits for expensive hours.</ha-alert>
+          {% endif %}{% if not states('input_text.zendure_ev_power_sensor').startswith('sensor.') %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**EV Charging Power Sensor⚙️** is empty: while the car charges, the battery stops completely instead of covering the house. Enter the charger meter's power sensor(s), separated by commas.</ha-alert>
+          {% endif %}{% if states('input_number.zendure_house_base_load') | float(0) <= 100 and states('input_number.zendure_forecast_certainty') | float(0) <= 50 %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">The values on this tab look unset (House Base Load⚙️ 100 W, Forecast Certainty⚙️ 50%). Press **Default settings** at the top of this tab.</ha-alert>
+          {% endif %}{% if state_attr('sensor.zendure_battery_efficiency', 'source') == 'fallback' %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="info">Gielz has no round-trip efficiency yet; **Efficiency Fallback⚙️** ({{ states('input_number.zendure_efficiency_fallback') | int(0) }}%) is used.</ha-alert>
+          {% endif %}{% if base.startswith('Dynamic') and states('input_number.dynamic_setting_minimal_spread') | float(0) > 0 %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="info">**Dynamic Minimal Spread⚙️** is {{ states('input_number.dynamic_setting_minimal_spread') | int(0) }}%. The control already checks profitability; with (Expensive) a minimal spread also stops discharging on low-spread days.</ha-alert>
+          {% endif %}{% set fx = states('input_text.zendure_forecast_today_sensor').replace(' ', '').split(',') | select('match', 'sensor\.') | list %}{% if fx | count == 0 or not has_value(fx[0]) %}{% set ns.n = ns.n + 1 %}<ha-alert alert-type="warning">**Solar Forecast Today⚙️** has no value. Without a forecast the control cannot judge the sun, so the battery never supports the car and grid charging assumes no sun.</ha-alert>
+          {% endif %}{% if ns.n == 0 %}<ha-alert alert-type="success">All checks passed.</ha-alert>{% endif %}
+        grid_options:
+          columns: full
+          rows: auto
+      - type: markdown
+        content: |-
+          **How it works**
+
+          The Gielz automation still controls the Zendure every 5 seconds, using the **Operation Mode** on the Zendure tab and the values on the Settings tab. This tab only decides **which** Operation Mode is active.
+
+          The **Desired Mode** is chosen in this order:
+
+          1. **Quick Charge** — Grid Charging Allowed⚙️ is on and Charge Now is on (one of the cheapest price slots).
+          2. **Smart Charge Only** — the car is charging, the sun will not refill the battery today, and no EV Charging Power Sensor⚙️ is set.
+          3. **Smart Matching / Smart Charge Only** — Base Mode⚙️ is a Dynamic mode, but grid charging does not pay today (Grid Charging Pays Today is off). With (Expensive): Smart Matching in Gielz's expensive hours, Smart Charge Only in the other hours. Other Dynamic modes: Smart Matching.
+          4. **Base Mode⚙️** — in all other cases.
+
+          With **Control Active⚙️** on, the Operation Mode follows the Desired Mode each time the Desired Mode changes. Every switch is written to the logbook on this tab.
+
+          **The modes the control uses (Gielz)**
+
+          - **Smart Matching** — charges from solar surplus and discharges to cover household use, aiming for 0 W at the P1 meter.
+          - **Smart Charge Only** — only charges from solar surplus; never discharges.
+          - **Smart Discharge Only** — only discharges; never stores solar surplus.
+          - **Quick Charge** — charges from the grid at Max. Charge Power⚙️, whatever the P1 meter says.
+          - **Dynamic Smart Matching** — Smart Matching, plus grid charging in the cheapest Nordpool period.
+          - **Dynamic Smart Matching (Expensive)** — charges from solar surplus and from the grid in the cheapest period; discharges only in the most expensive period.
+          - **Dynamic Trading + Smart Matching** — Smart Matching, plus grid charging when cheap and discharging to the grid at full power when expensive.
+
+          *Values in brackets below are the advised starting values.*
+        grid_options:
+          columns: 12
+          rows: auto
+      - type: markdown
+        content: |
+          **Options: Control & Grid Charging**
+
+          <details>
+          <summary><b>Control Active⚙️ (off)</b></summary>
+
+          The main switch. **On**: the Operation Mode follows the Desired Mode. **Off**: nothing is switched, but all values keep calculating, so you can see what the control would do.
+
+          *Zendure:* switching it off does **not** reset the Operation Mode. Choose a mode yourself on the Zendure tab.
+
+          </details>
+          <details>
+          <summary><b>Base Mode⚙️ (Smart Matching)</b></summary>
+
+          The mode for normal situations. While the control is active, this replaces choosing the Operation Mode yourself.
+
+          - **Smart Matching**: normal use of the battery.
+          - **Smart Charge Only**: save the battery for later; it does not discharge.
+          - **Smart Discharge Only**: empty the battery; solar surplus goes to the grid.
+          - **Dynamic Smart Matching / (Expensive) / Trading + Smart Matching**: the Gielz price modes. They need **Dynamic Nordpool Sensor⚙️** on the Settings tab and charge from the grid themselves, so keep **Grid Charging Allowed⚙️** off.
+
+          *Tip:* set Base Mode⚙️ to the mode you would otherwise choose yourself **before** you switch Control Active⚙️ on; otherwise the control switches your mode to the Base Mode⚙️.
+
+          </details>
+          <details>
+          <summary><b>Grid Charging Allowed⚙️ (off)</b></summary>
+
+          Allows **Quick Charge** in the cheapest price slots when too little sun is expected. **Off**: the battery is only charged by the sun (or by Gielz itself, when Base Mode⚙️ is a Dynamic mode). Keep it off with a Dynamic Base Mode⚙️.
+
+          </details>
+          <details>
+          <summary><b>Target State Of Charge⚙️ (80%)</b></summary>
+
+          How full the battery should be at **Ready At⚙️**. The energy the sun is expected to add (**Sun Adds**) is subtracted first, so on a sunny day little or nothing comes from the grid.
+
+          *Zendure:* capped at **Max. State Of Charge⚙️** on the Settings tab.
+
+          </details>
+          <details>
+          <summary><b>Max. Price⚙️ (0.30 €/kWh)</b></summary>
+
+          No grid charging above this price. This is the bare EPEX market price, **excluding** VAT, energy tax and supplier surcharge, so your real purchase price is higher. A negative value means: only charge when you are paid to use power.
+
+          </details>
+          <details>
+          <summary><b>Ready At⚙️ (17:00)</b></summary>
+
+          End of the charging window. The control picks the cheapest slots between now and this time (tomorrow, if the time has passed today). Tomorrow's prices are published around 13:00; until then only today's slots count. 17:00 means the battery is full before the evening peak.
+
+          </details>
+        grid_options:
+          columns: 12
+          rows: auto
+      - type: markdown
+        content: |
+          **Options: EV Charger & Forecast**
+
+          <details>
+          <summary><b>EV Margin⚙️ (1 kWh)</b></summary>
+
+          Extra solar energy, on top of **Battery Room**, that must still be expected before the battery may support the car. Higher is more cautious. Once support is on, it stays on until the expected surplus drops below Battery Room, so it does not switch on and off all the time.
+
+          </details>
+          <details>
+          <summary><b>EV Min. State Of Charge⚙️ (30%)</b></summary>
+
+          Below this state of charge the battery never supports the car.
+
+          *Zendure:* keep it well above **Min. State Of Charge⚙️** on the Settings tab, so energy is left for the evening.
+
+          </details>
+          <details>
+          <summary><b>EV Charging Power Sensor⚙️ (empty)</b></summary>
+
+          One or more power sensors of the charger's own meter, separated by commas, in W or kW. They are added up, so a meter per phase works: *sensor.charger_l1_power, sensor.charger_l2_power*, or one total power sensor. Negative readings count as positive.
+
+          - **Filled**: while the battery may not support the car, **P1 For Zendure** = P1 − EV charging power, but never more than the house would take from the grid without the battery. The battery keeps covering the house, ignores the car, and never charges from the grid because of the correction.
+          - **Empty, or one of the sensors unavailable**: only the charger status is used, and the battery goes to **Smart Charge Only** while the car charges. The house is then not covered by the battery either.
+
+          </details>
+          <details>
+          <summary><b>Solar Forecast Today / Tomorrow / Remaining Today⚙️ (sensor.energy_production_…)</b></summary>
+
+          One or more kWh sensors of your solar forecast, separated by commas; they are added up, so a sensor per roof side works. Default: *sensor.energy_production_today*, *…_tomorrow* and *…_today_remaining* (Forecast.Solar and Open-Meteo Solar Forecast).
+
+          </details>
+          <details>
+          <summary><b>EV Charger Status Sensor⚙️ (empty) and EV Charger Status When Charging⚙️ (Charging)</b></summary>
+
+          A sensor of your charger that shows when it is charging, and the state it has then (not case sensitive, e.g. *Charging* or *on*). Leave the sensor empty if you only use EV Charging Power Sensor⚙️ with EV Threshold⚙️.
+
+          </details>
+          <details>
+          <summary><b>Price Sensor With Data⚙️ (sensor.epex_spot_data_market_price)</b></summary>
+
+          The EPEX Spot price sensor with the *data* attribute (bare market price excl. VAT per slot). Grid charging and Charge Limit plan with it.
+
+          </details>
+          <details>
+          <summary><b>Grid Power Sensor (P1)⚙️ (sensor.homewizard_p1_power)</b></summary>
+
+          The real grid meter: + import, − export, in W or kW. **P1 For Zendure** = this sensor minus the car while the battery may not support it.
+
+          </details>
+          <details>
+          <summary><b>EV Threshold⚙️ (1000 W)</b></summary>
+
+          The car counts as charging when **EV Charger Status Sensor⚙️** shows **EV Charger Status When Charging⚙️** **or** when the EV charging power stays above this value for 30 seconds. The second rule catches sessions while the charger status is unavailable or lags behind. Keep it below the car's lowest charging power (about 1,400 W on one phase) and above the charger's standby use.
+
+          </details>
+          <details>
+          <summary><b>Efficiency Fallback⚙️ (85%)</b></summary>
+
+          Round-trip efficiency used when Gielz *RTE total* is not available or outside 50–100%. Normally **Battery Efficiency** follows Gielz (energy out ÷ energy in, including the battery's own use).
+
+          </details>
+          <details>
+          <summary><b>Wear Cost⚙️ (0 €/kWh)</b></summary>
+
+          Battery wear per kWh charged from the grid, incl. VAT. It raises Profitable Spread and lowers Charge Limit. Rough guide: battery price ÷ (capacity × expected full cycles), e.g. € 2,500 ÷ (11 kWh × 6,000) ≈ € 0.04. 0 ignores wear.
+
+          </details>
+          <details>
+          <summary><b>Forecast Certainty⚙️ (70%)</b></summary>
+
+          The part of the solar forecast that is counted. Lower means more grid charging and less EV support.
+
+          </details>
+          <details>
+          <summary><b>House Base Load⚙️ (500 W)</b></summary>
+
+          Expected household use during daylight hours. It is subtracted from the solar forecast. Higher is more cautious.
+
+          </details>
+          <details>
+          <summary><b>Calculated values</b></summary>
+
+          - **Sun Adds (Coming Day)**: solar forecast × certainty − base load × daylight hours, at most Max. Charge Power⚙️ × those hours. During the day the rest of today; at night the next day.
+          - **Needed From Grid**: (target − current state of charge) × capacity − Sun Adds.
+          - **Charge Now**: on in the cheapest slots needed to charge Needed From Grid (at about 92% of Max. Charge Power⚙️), if the price is not above Max. Price⚙️ and the all-in price is not above Charge Limit.
+          - **Charge Limit (All-in)**: Battery Efficiency × average all-in price (EPEX + purchase costs + energy tax, × VAT) of the hours after Ready At⚙️ that the charge replaces (Needed From Grid × efficiency ÷ House Base Load⚙️ hours) − Wear Cost⚙️.
+          - **Battery Efficiency**: Gielz RTE total, or Efficiency Fallback⚙️.
+          - **Profitable Spread**: the spread Gielz must see today before charging from the grid pays: ((cheap + surcharge + wear) ÷ efficiency − surcharge − cheap) ÷ cheap, with cheap = Gielz's average cheap price and surcharge = (purchase costs + energy tax) in the Nordpool sensor's VAT basis. Tariffs come from the Savings tab, or are the Dutch 2026/2027 defaults without the Savings package.
+          - **Grid Charging Pays Today**: on when Gielz's spread (DSC for Dynamic Smart Matching) is at least Profitable Spread.
+          - **Battery Room**: energy until Max. State Of Charge⚙️ is reached.
+          - **Sun Surplus (Rest Of Day)**: rest of today's forecast × certainty − base load until sunset.
+          - **P1 For Zendure**: the power Gielz sees as household use (see EV Charging Power Sensor⚙️).
+
+          </details>
+        grid_options:
+          columns: 12
+          rows: auto
+      - type: markdown
+        content: |
+          **Effect on the Zendure settings**
+
+          <details>
+          <summary><b>Operation Mode (Zendure tab)</b></summary>
+
+          Set by the control. Choose **Standby**, **Manual**, **Quick Discharge** or **Dynamic Trading** yourself to pause the control. If you choose a mode the control uses, it is kept until the Desired Mode changes.
+
+          </details>
+          <details>
+          <summary><b>Home Energy Meter Sensor⚙️</b></summary>
+
+          Must be **sensor.zendure_p1_corrected**. Gielz reads the household power from it every 5 seconds. It equals your P1 meter, except while the car charges, the battery may not support it and an EV Charging Power Sensor⚙️ is set.
+
+          </details>
+          <details>
+          <summary><b>Max. Charge Power⚙️</b></summary>
+
+          Power of **Quick Charge** during grid charging. The control also uses it to calculate how many cheap slots are needed and how much the sun can add per hour.
+
+          </details>
+          <details>
+          <summary><b>Min. / Max. State Of Charge⚙️</b></summary>
+
+          **Min.** is the discharge floor in every mode. **Max.** is the upper limit for solar and grid charging; it caps Target State Of Charge⚙️ and defines Battery Room.
+
+          </details>
+          <details>
+          <summary><b>Charging & Discharging values</b></summary>
+
+          Start Charging At, Charge Buffer, Start Discharge At, Discharge Buffer and Max Discharge Power are not changed. Gielz uses them in whichever smart mode the control chooses.
+
+          </details>
+          <details>
+          <summary><b>Default settings button (this tab)</b></summary>
+
+          Sets every value on this tab to the starting value in brackets. EV Charging Power Sensor⚙️, Control Active⚙️, Grid Charging Allowed⚙️ and Base Mode⚙️ are not changed.
+
+          </details>
+          <details>
+          <summary><b>Default settings button (Settings tab)</b></summary>
+
+          Resets the Gielz values: Min. 10%, Max. 100%, the buffers and start values, and Standby Delay. It does not change this tab, Max. Charge Power⚙️ or Home Energy Meter Sensor⚙️. Check Max. State Of Charge⚙️ afterwards.
+
+          </details>
+          <details>
+          <summary><b>Dynamic modes (Nordpool)</b></summary>
+
+          Choose a Dynamic Smart Matching mode as **Base Mode⚙️** to let Gielz handle cheap and expensive hours. The EV rules keep working: while the car charges and the battery may not support it, the control switches to **Smart Charge Only**, so the battery is not emptied into the car in the expensive period. Afterwards it switches back to the Dynamic mode.
+
+          Gielz compares bare Nordpool prices with **Dynamic Minimal Spread⚙️**, without battery losses or taxes. When Gielz's spread today is below **Profitable Spread**, the battery does not charge from the grid that day. With (Expensive) the control keeps the timing: **Smart Matching** in Gielz's expensive hours (Dynamic Highest Price X Period⚙️), **Smart Charge Only** in the other hours, so stored solar is saved for the expensive hours. The other Dynamic modes become Smart Matching. Leave Dynamic Minimal Spread⚙️ at 0; in (Expensive) it would also stop discharging.
+
+          Gielz Dynamic or the control's Grid Charging: use one of the two.
+
+          - **Gielz Dynamic** charges to **Max. State Of Charge⚙️** in its cheapest period, without looking at the solar forecast, and (Expensive) saves the battery for the most expensive hours.
+          - **Grid Charging⚙️** only charges what the sun is not expected to add, but does not save the battery for expensive hours.
+
+          </details>
+          <details>
+          <summary><b>Pitfalls</b></summary>
+
+          - Before removing the package, set **Home Energy Meter Sensor⚙️** back. Otherwise P1 For Zendure becomes unavailable and Gielz stops the Zendure after 1 minute.
+          - Only one Home Assistant may control the Zendure. Turn off the Gielz automation and Control Active⚙️ on the other system.
+          - Delays: EV support starts 5 minutes after the conditions are met; Charge Now stays on 2 minutes longer; the car counts as charging until 1 minute after it stops.
+          - Importing the Gielz dashboard again removes this tab. Paste it back afterwards.
+
+          </details>
+        grid_options:
+          columns: 12
+          rows: auto
+    cards: []
+    dense_section_placement: false
